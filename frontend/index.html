@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#3B82F6" />
+  <title>LocalDrop — Wi-Fi File & Clipboard Sync</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="/icon.svg" alt="LocalDrop icon" />
+        <div>
+          <h1>LocalDrop</h1>
+          <p>Zero-config LAN &amp; Share Sheet Sync</p>
+        </div>
+      </div>
+      <div class="status-pills">
+        <span class="pill" aria-live="polite">
+          <span id="wsDot" class="dot"></span>
+          <span id="wsStatus">Connecting…</span>
+        </span>
+        <span class="pill desktop-only" id="ftpPill">FTP: checking…</span>
+      </div>
+    </header>
+
+    <main class="bento-grid">
+      <!-- Left Column: Dropzone, Active Transfers, Shared Files -->
+      <section class="stack">
+        <div class="card">
+          <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Drop files here or click to select files">
+            <div class="dropzone-icon">⚡</div>
+            <h2>Drop files to send instantly</h2>
+            <p>Multi-GB videos, APKs, ZIPs, RAW photos — streamed directly to disk</p>
+            <button type="button" id="pickFilesBtn" class="btn btn-primary">Choose Files</button>
+            <input type="file" id="fileInput" multiple hidden />
+          </div>
+          <div id="uploadQueue" class="queue-list" style="margin-top: 14px;" aria-live="polite"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Shared Files</h2>
+            <button type="button" id="refreshFilesBtn" class="btn btn-sm">Refresh</button>
+          </div>
+          <div id="fileList" class="file-list">
+            <div class="empty-state">No files in shared folder yet.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: QR Pairing, Clipboard Sync, Folder & Security Controls -->
+      <aside class="stack">
+        <div class="card qr-box desktop-only" id="qrCard">
+          <div class="card-header" style="width: 100%; margin-bottom: 4px;">
+            <h2 class="card-title">Scan to Pair Phone</h2>
+            <button type="button" id="copyUrlBtn" class="btn btn-sm">Copy URL</button>
+          </div>
+          <div id="qrFrame" class="qr-frame" aria-label="QR code for mobile connection"></div>
+          <div id="mobileUrl" class="mono">http://…</div>
+          <div id="ftpUrl" class="file-sub mono"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Live Clipboard Sync</h2>
+            <button type="button" id="copyClipBtn" class="btn btn-sm">Copy</button>
+          </div>
+          <textarea id="clipboardBox" class="textarea" placeholder="Paste links, OTPs, or notes to sync between PC & phone…"></textarea>
+          <div class="input-row" style="margin-top: 10px;">
+            <button type="button" id="sendClipBtn" class="btn btn-primary" style="width: 100%;">Sync Clipboard</button>
+          </div>
+        </div>
+
+        <div class="card desktop-only" id="desktopSettingsCard">
+          <div class="card-header">
+            <h2 class="card-title">Host Controls</h2>
+          </div>
+
+          <label for="folderInput" class="file-sub" style="display: block; margin-bottom: 6px;">Target Windows Save Folder</label>
+          <div class="input-row" style="margin-bottom: 14px;">
+            <input type="text" id="folderInput" class="input mono" placeholder="C:\Users\...\Downloads\LocalDrop" />
+            <button type="button" id="saveFolderBtn" class="btn btn-sm btn-primary">Set</button>
+          </div>
+
+          <div class="toggle-row">
+            <span>Require 4-Digit PIN <span id="pinBadge" class="pin-badge" hidden>0000</span></span>
+            <input type="checkbox" id="pinToggle" />
+          </div>
+          <div class="toggle-row">
+            <span>One-Tap Device Trust Prompt</span>
+            <input type="checkbox" id="trustToggle" />
+          </div>
+          <div class="toggle-row">
+            <span>Background FTP Bridge (:2121)</span>
+            <input type="checkbox" id="ftpToggle" />
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Mobile Auth Modal -->
+  <div id="authModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <div class="card modal-card stack">
+      <h2 id="authTitle" class="card-title">Device Verification Required</h2>
+      <p class="file-sub">Enter the 4-digit PIN shown on the Desktop dashboard or request one-tap approval.</p>
+      <div id="pinAuthSection" class="stack" style="gap: 10px;">
+        <input type="text" id="pinInput" class="input mono" maxlength="4" inputmode="numeric" placeholder="4-digit PIN" />
+        <button type="button" id="verifyPinBtn" class="btn btn-primary">Unlock with PIN</button>
+      </div>
+      <div id="trustAuthSection" class="stack" style="gap: 10px;">
+        <button type="button" id="requestTrustBtn" class="btn">Request One-Tap Desktop Approval</button>
+        <p id="trustWaitMsg" class="file-sub" hidden>Waiting for approval on Desktop…</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Desktop Incoming Trust Approval Modal -->
+  <div id="desktopTrustModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="card modal-card stack">
+      <h2 class="card-title">New Device Wants to Connect</h2>
+      <p id="trustDeviceInfo" class="file-sub"></p>
+      <div class="input-row">
+        <button type="button" id="approveTrustBtn" class="btn btn-primary" style="flex: 1;">Trust Device</button>
+        <button type="button" id="denyTrustBtn" class="btn btn-danger" style="flex: 1;">Deny</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
